@@ -2,14 +2,17 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const state = { slides: [], slide: null, mode: 'compare', position: 33, opacity: 1,
-    typesEnabled:true, spotsEnabled:true, spotOpacity:1, spotLayer:null, spotPromise:null,
+    pair:'he-types', singleImage:'he', spotLayer:null, spotPromise:null,
     cx: 0, cy: 0, zoom: 1, cache: new Map(), failed: new Set(), scheduled: false };
   const canvases = [$('comparisonCanvas'), $('heCanvas'), $('typeCanvas')];
-  const typeSurfaces = new WeakMap();
+  const comparisonSurfaces = new WeakMap();
   const spotRequests = new Map();
+  const images = {he:'H&E',types:'Cell types',spots:'Spot deconv'};
+  const pairs = {'he-types':['he','types'],'he-spots':['he','spots'],'types-spots':['types','spots']};
+  const activeImages = () => state.mode==='single' ? [state.singleImage] : pairs[state.pair];
   const number = n => n.toLocaleString();
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
-  const visible = () => state.mode === 'compare' ? [canvases[0]] : canvases.slice(1);
+  const visible = () => state.mode === 'side' ? canvases.slice(1) : [canvases[0]];
   function warn(message) { $('imageWarning').textContent = message; $('imageWarning').hidden = !message; }
   function schedule() {
     if (state.scheduled) return;
@@ -86,7 +89,7 @@
     }).catch(error=>{
       if(state.slide.id===slide.id) {
         $('spotStatus').textContent='Spot data unavailable';
-        if(state.spotsEnabled)warn(error.message);
+        if(activeImages().includes('spots'))warn(error.message);
       }
     });
   }
@@ -95,11 +98,23 @@
     const {data,paths,circles}=state.spotLayer;
     ctx.save();ctx.translate(v.x,v.y);ctx.scale(v.scale,v.scale);
     ctx.beginPath();ctx.rect(0,0,state.slide.width,state.slide.height);ctx.clip();
-    ctx.globalAlpha=state.spotOpacity;
+    ctx.globalAlpha=1;
     paths.forEach((path,i)=>{ctx.fillStyle=data.colors[i];ctx.fill(path);});
     ctx.strokeStyle='#303840';ctx.lineWidth=.65/v.scale;ctx.stroke(circles);
     ctx.restore();
     canvas.dataset.spotCount=String(data.spots.length);
+  }
+  function drawImage(ctx,canvas,kind,v,level) {
+    ctx.globalAlpha=1;ctx.fillStyle='#fff';
+    ctx.fillRect(0,0,canvas.clientWidth,canvas.clientHeight);
+    if(kind==='he') {
+      for(const l of [...new Set([0,Math.max(0,level-1),level])])layer(ctx,canvas,'he',v,l);
+    } else if(kind==='types') {
+      ctx.save();ctx.imageSmoothingEnabled=false;
+      layer(ctx,canvas,'types',v,level);ctx.restore();
+    } else {
+      drawSpots(ctx,canvas,v);
+    }
   }
   function draw(canvas) {
     if (!state.slide || !canvas.clientWidth || !canvas.clientHeight) return;
@@ -112,33 +127,31 @@
     const v = view(canvas), s = state.slide;
     let level = s.levels.findIndex(info => info.width >= s.width*v.scale*dpr);
     if (level < 0) level = s.levels.length-1;
-    // Coarse tiles remain underneath while sharper tiles arrive.
-    for (const l of [...new Set([0, Math.max(0,level-1), level])]) layer(ctx, canvas, 'he', v, l);
     canvas.dataset.spotCount='0';
-    if (canvas.id !== 'heCanvas' && state.typesEnabled && state.opacity > 0) {
-      ctx.save();
-      if (canvas.id === 'comparisonCanvas') {
+    const selected=activeImages();
+    if(state.mode==='side') {
+      const kind=selected[canvas.id==='heCanvas'?0:1];
+      drawImage(ctx,canvas,kind,v,level);canvas.dataset.imageKind=kind;
+    } else if(state.mode==='single') {
+      drawImage(ctx,canvas,state.singleImage,v,level);canvas.dataset.imageKind=state.singleImage;
+    } else {
+      drawImage(ctx,canvas,selected[0],v,level);
+      if(state.opacity>0) {
+        let surface=comparisonSurfaces.get(canvas);
+        if(!surface){surface=document.createElement('canvas');comparisonSurfaces.set(canvas,surface);}
+        if(surface.width!==width||surface.height!==height){surface.width=width;surface.height=height;}
+        const imageCtx=surface.getContext('2d');imageCtx.setTransform(dpr,0,0,dpr,0,0);
+        // Render the right image independently on white before optional comparison blending.
+        drawImage(imageCtx,canvas,selected[1],v,level);
+        ctx.save();
         const edge = canvas.clientWidth*state.position/100;
         ctx.beginPath(); ctx.rect(edge, 0, canvas.clientWidth-edge, canvas.clientHeight); ctx.clip();
+        ctx.globalAlpha=state.opacity;
+        ctx.drawImage(surface,0,0,width,height,0,0,canvas.clientWidth,canvas.clientHeight);
+        ctx.restore();
       }
-      // The comparison image is PURE cell types on white, matching whole_image_types.png.
-      // Composite white and polygons together before applying the optional opacity control.
-      let surface = typeSurfaces.get(canvas);
-      if (!surface) { surface = document.createElement('canvas'); typeSurfaces.set(canvas,surface); }
-      if (surface.width !== width || surface.height !== height) { surface.width=width;surface.height=height; }
-      const typeCtx = surface.getContext('2d');
-      typeCtx.setTransform(1,0,0,1,0,0);typeCtx.clearRect(0,0,width,height);
-      typeCtx.setTransform(dpr,0,0,dpr,0,0);
-      typeCtx.imageSmoothingEnabled = false;
-      typeCtx.fillStyle = '#fff'; typeCtx.fillRect(v.x,v.y,s.width*v.scale,s.height*v.scale);
-      layer(typeCtx, canvas, 'types', v, level, 1);
-      ctx.globalAlpha = state.opacity;
-      ctx.drawImage(surface,0,0,width,height,0,0,canvas.clientWidth,canvas.clientHeight);
-      ctx.globalAlpha = 1;
-      ctx.restore();
+      canvas.dataset.imageKind=selected.join('-');
     }
-    // Independent topmost layer: pies remain above both H&E and cell types.
-    if(state.spotsEnabled && state.spotOpacity>0)drawSpots(ctx,canvas,v);
     canvas.dataset.level = String(level);
   }
   function reset() {
@@ -186,20 +199,28 @@
     });
     group.append(heading,list); $('legendBand').replaceChildren(group); reset();
   }
-  function updateLayerControls() {
-    $('typesToggle').checked=state.typesEnabled;$('spotsToggle').checked=state.spotsEnabled;
-    $('opacityRange').disabled=!state.typesEnabled;$('spotOpacityRange').disabled=!state.spotsEnabled;
-    $('spotStatus').hidden=!state.spotsEnabled;
-    $('positionGroup').hidden=state.mode!=='compare'||!state.typesEnabled;
-    $('divider').hidden=!state.typesEnabled;
-    $('heCaption').textContent=state.spotsEnabled?'H&E + spot deconv':'H&E';
-    $('predictionCaption').textContent=(state.typesEnabled?'Cell types':'H&E')+(state.spotsEnabled?' + spot deconv':'');
+  function updateImageControls() {
+    const selected=activeImages();
+    $('pairGroup').hidden=state.mode==='single';$('singleImageGroup').hidden=state.mode!=='single';
+    $('spotStatus').hidden=!selected.includes('spots');
+    $('positionGroup').hidden=state.mode!=='compare';$('opacityGroup').hidden=state.mode!=='compare';
+    $('divider').hidden=state.mode!=='compare';
+    $('heCaption').textContent=images[pairs[state.pair][0]];
+    $('predictionCaption').textContent=images[pairs[state.pair][1]];
+    $('imagePairStatus').textContent=selected.map(kind=>images[kind]).join(' / ');
+    $('opacityLabel').textContent=`${images[pairs[state.pair][1]]} opacity`;
+    document.querySelectorAll('[data-pair]').forEach(b=>{
+      const active=b.dataset.pair===state.pair;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
+    });
+    document.querySelectorAll('[data-image]').forEach(b=>{
+      const active=b.dataset.image===state.singleImage;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
+    });
     schedule();
   }
   function setMode(mode) {
     state.mode = mode;
-    $('comparisonView').hidden = mode !== 'compare'; $('sideView').hidden = mode !== 'side';
-    updateLayerControls();
+    $('comparisonView').hidden = mode === 'side'; $('sideView').hidden = mode !== 'side';
+    updateImageControls();
     document.querySelectorAll('[data-mode]').forEach(b => {
       const active = b.dataset.mode === mode; b.classList.toggle('active',active); b.setAttribute('aria-pressed',String(active));
     }); schedule();
@@ -234,30 +255,30 @@
   $('divider').addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();position(e.key==='Home'?0:e.key==='End'?100:state.position+(e.key==='ArrowRight'?1:-1));}});
   $('positionRange').addEventListener('input',e=>position(e.target.value));
   $('opacityRange').addEventListener('input',e=>{state.opacity=Number(e.target.value)/100;$('opacityOutput').value=`${e.target.value}%`;schedule();});
-  $('spotOpacityRange').addEventListener('input',e=>{state.spotOpacity=Number(e.target.value)/100;$('spotOpacityOutput').value=`${e.target.value}%`;schedule();});
-  $('typesToggle').addEventListener('change',e=>{state.typesEnabled=e.target.checked;updateLayerControls();});
-  $('spotsToggle').addEventListener('change',e=>{state.spotsEnabled=e.target.checked;updateLayerControls();});
+  document.querySelectorAll('[data-pair]').forEach(b=>b.addEventListener('click',()=>{state.pair=b.dataset.pair;updateImageControls();}));
+  document.querySelectorAll('[data-image]').forEach(b=>b.addEventListener('click',()=>{state.singleImage=b.dataset.image;updateImageControls();}));
   $('slideSelect').addEventListener('change',e=>select(e.target.value));
   function adjacent(delta) {if(!state.slide)return;const i=state.slides.indexOf(state.slide);select(state.slides[(i+delta+state.slides.length)%state.slides.length].id);}
   $('previousSlide').addEventListener('click',()=>adjacent(-1)); $('nextSlide').addEventListener('click',()=>adjacent(1));
   document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
   $('zoomIn').addEventListener('click',()=>zoom(1.6)); $('zoomOut').addEventListener('click',()=>zoom(1/1.6));
   $('resetButton').addEventListener('click',()=>{
-    position(33);state.opacity=1;state.spotOpacity=1;state.typesEnabled=true;state.spotsEnabled=true;
+    position(33);state.opacity=1;
     $('opacityRange').value='100';$('opacityOutput').value='100%';
-    $('spotOpacityRange').value='100';$('spotOpacityOutput').value='100%';updateLayerControls();reset();
+    updateImageControls();reset();
   });
   $('exportButton').addEventListener('click',async()=>{
     const button=$('exportButton'); button.disabled=true; button.textContent='Preparing…';
     try {
       const id=state.slide.id, mode=state.mode;
+      const selected=activeImages().join('-');
       visible().forEach(draw);
       const pending=[...state.cache.values()].filter(e=>!e.ready).map(e=>e.promise);
-      if(state.spotsEnabled)pending.push(state.spotPromise);
+      if(activeImages().includes('spots'))pending.push(state.spotPromise);
       await Promise.race([Promise.all(pending),new Promise((_,reject)=>setTimeout(()=>reject(new Error('Images are still loading. Please retry the export.')),20000))]);
       if(state.failed.size)throw new Error('Some tiles failed to load. Reload before exporting.');
-      if(id!==state.slide.id || mode!==state.mode)throw new Error('The view changed. Please retry the export.');
-      if(state.spotsEnabled&&!state.spotLayer)throw new Error('Spot data is not ready. Please reload before exporting.');
+      if(id!==state.slide.id || mode!==state.mode || selected!==activeImages().join('-'))throw new Error('The view changed. Please retry the export.');
+      if(activeImages().includes('spots')&&!state.spotLayer)throw new Error('Spot data is not ready. Please reload before exporting.');
       visible().forEach(draw);
       const output=document.createElement('canvas'), context=output.getContext('2d');
       const sources=visible(); output.width=sources.reduce((n,c)=>n+c.width,0);output.height=Math.max(...sources.map(c=>c.height));
@@ -265,8 +286,7 @@
       let x=0; for(const canvas of sources){context.drawImage(canvas,x,0);x+=canvas.width;}
       const blob=await new Promise(resolve=>output.toBlob(resolve,'image/png'));
       if(!blob)throw new Error('PNG export failed.');
-      const layers=[state.typesEnabled?'cellpose':'',state.spotsEnabled?'spot_deconv':''].filter(Boolean).join('_')||'he';
-      const url=URL.createObjectURL(blob), a=document.createElement('a');a.href=url;a.download=`${id}_${layers}_${mode}.png`;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+      const url=URL.createObjectURL(blob), a=document.createElement('a');a.href=url;a.download=`${id}_${selected}_${mode}.png`;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
     }catch(error){warn(error.message);}finally{button.disabled=false;button.textContent='Export PNG';}
   });
   new ResizeObserver(schedule).observe($('stage'));
@@ -276,6 +296,6 @@
     if(!state.slides.length)throw new Error('No completed sections available.');
     const options=state.slides.map(s=>{const o=document.createElement('option');o.value=s.id;o.textContent=s.id;return o;});
     $('slideSelect').replaceChildren(...options);$('slideSelect').disabled=false;$('exportButton').disabled=false;
-    select(new URLSearchParams(location.search).get('slide'));updateLayerControls();position(state.position);
+    select(new URLSearchParams(location.search).get('slide'));updateImageControls();position(state.position);
   }).catch(error=>{warn(error.message);$('imageStatus').textContent='Unable to load sections.';});
 })();

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LUAD FF · SpaceRec cell types / spot deconv</title>
-  <link rel="stylesheet" href="styles.css?v=20261202-spots-1">
+  <link rel="stylesheet" href="styles.css?v=20261202-independent-1">
 </head>
 <body>
   <header class="app-header">
@@ -20,10 +20,24 @@
         <button class="button" id="nextSlide" type="button" aria-label="Next section">›</button>
         <span class="control-label" id="sectionCount"></span>
       </div>
-      <div class="control-group overlay-group">
-        <span class="control-label">Layers</span>
-        <label class="layer-toggle"><input id="typesToggle" type="checkbox" checked> Cell types</label>
-        <label class="layer-toggle"><input id="spotsToggle" type="checkbox" checked> Spot deconv</label>
+      <div class="control-group pair-group" id="pairGroup">
+        <span class="control-label">Compare</span>
+        <div class="segmented pair-segmented" role="group" aria-label="Image pair">
+          <button class="segment active" type="button" data-pair="he-types" aria-pressed="true">H&amp;E / Cell types</button>
+          <button class="segment" type="button" data-pair="he-spots" aria-pressed="false">H&amp;E / Spot deconv</button>
+          <button class="segment" type="button" data-pair="types-spots" aria-pressed="false">Cell types / Spot deconv</button>
+        </div>
+      </div>
+      <div class="control-group pair-group" id="singleImageGroup" hidden>
+        <span class="control-label">Image</span>
+        <div class="segmented" role="group" aria-label="Single image">
+          <button class="segment active" type="button" data-image="he" aria-pressed="true">H&amp;E</button>
+          <button class="segment" type="button" data-image="types" aria-pressed="false">Cell types</button>
+          <button class="segment" type="button" data-image="spots" aria-pressed="false">Spot deconv</button>
+        </div>
+      </div>
+      <div class="control-group image-summary">
+        <span id="imagePairStatus" class="control-label">H&amp;E / Cell types</span>
         <span id="spotStatus" class="control-label" aria-live="polite">Loading RCTD spots…</span>
       </div>
       <div class="control-group mode-group">
@@ -31,19 +45,16 @@
         <div class="segmented" role="group" aria-label="Comparison mode">
           <button class="segment active" type="button" data-mode="compare" aria-pressed="true">Swipe + opacity</button>
           <button class="segment" type="button" data-mode="side" aria-pressed="false">Side by side</button>
+          <button class="segment" type="button" data-mode="single" aria-pressed="false">Single image</button>
         </div>
       </div>
       <div class="control-group range-group" id="positionGroup">
         <label class="control-label" for="positionRange">Position</label>
         <input id="positionRange" type="range" min="0" max="100" value="33"><output id="positionOutput" for="positionRange">33%</output>
       </div>
-      <div class="control-group range-group">
+      <div class="control-group range-group" id="opacityGroup">
         <label class="control-label" id="opacityLabel" for="opacityRange">Cell type opacity</label>
         <input id="opacityRange" type="range" min="0" max="100" value="100"><output id="opacityOutput" for="opacityRange">100%</output>
-      </div>
-      <div class="control-group range-group">
-        <label class="control-label" for="spotOpacityRange">Spot pie opacity</label>
-        <input id="spotOpacityRange" type="range" min="0" max="100" value="100"><output id="spotOpacityOutput" for="spotOpacityRange">100%</output>
       </div>
       <div class="control-group zoom-group">
         <button class="button" id="zoomOut" type="button" aria-label="Zoom out">−</button>
@@ -56,20 +67,20 @@
     <section class="viewer-wrap" aria-label="H&E and cell type comparison">
       <div class="tile-stage" id="stage">
         <div id="comparisonView" class="pane">
-          <canvas id="comparisonCanvas" tabindex="0" aria-label="H&E base with independently adjustable cell type and spot deconvolution layers. Scroll to zoom; drag to pan; arrow keys to pan."></canvas>
-          <div class="divider" id="divider" role="slider" tabindex="0" aria-label="H&E reveal position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="33"><span class="divider-line"></span><span class="divider-handle" aria-hidden="true">‹ ›</span></div>
+          <canvas id="comparisonCanvas" tabindex="0" aria-label="Independent H&E, cell type and spot pie images. Scroll to zoom; drag to pan; arrow keys to pan."></canvas>
+          <div class="divider" id="divider" role="slider" tabindex="0" aria-label="Image reveal position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="33"><span class="divider-line"></span><span class="divider-handle" aria-hidden="true">‹ ›</span></div>
         </div>
         <div class="tile-side" id="sideView" hidden>
-          <figure><div class="pane"><canvas id="heCanvas" tabindex="0" aria-label="H&E with the optional spot deconvolution layer; scroll to zoom and drag to pan"></canvas></div><figcaption id="heCaption">H&amp;E + spot deconv</figcaption></figure>
-          <figure><div class="pane"><canvas id="typeCanvas" tabindex="0" aria-label="Cell types and spot deconvolution layers over H&E; synchronized zoom and pan"></canvas></div><figcaption id="predictionCaption">Cell types + spot deconv</figcaption></figure>
+          <figure><div class="pane"><canvas id="heCanvas" tabindex="0" aria-label="Left independent image; scroll to zoom and drag to pan"></canvas></div><figcaption id="heCaption">H&amp;E</figcaption></figure>
+          <figure><div class="pane"><canvas id="typeCanvas" tabindex="0" aria-label="Right independent image; synchronized zoom and pan"></canvas></div><figcaption id="predictionCaption">Cell types</figcaption></figure>
         </div>
       </div>
     </section>
     <p class="viewer-hint">Scroll to zoom · Drag to pan · Double-click to zoom · Reset to fit the section</p>
     <section class="legend-band" id="legendBand" aria-label="Cell type color legend"></section>
-    <p class="source-note">H&amp;E base → cell type layer → spot deconv pies. Both covering layers can be shown together, with independent visibility and opacity. The swipe controls the cell type layer; spot pies stay above both sides. Each circle uses the original Visium spot diameter and all 13 RCTD proportions. Colors match the Cellpose type layer. Gray: no grid prediction. No text annotations are drawn on the images.</p>
+    <p class="source-note">Three independent images: pure H&amp;E, cell types on white, and spot deconvolution pies on white. Compare any pair or view each image alone. Each pie uses the original Visium spot diameter and all 13 RCTD proportions; colors match the cell types. Gray cells: no grid prediction. No text annotations are drawn on the images.</p>
     <p class="source-note"><a href="https://spacerecproject.github.io/SpaceRec/owkin/">Owkin viewer</a> · <a href="https://github.com/SpaceRecProject/SpaceRec/tree/gh-pages/luad-ff">GitHub</a></p>
   </main>
-  <script src="app.js?v=20261202-spots-1"></script>
+  <script src="app.js?v=20261202-independent-1"></script>
 </body>
 </html>
