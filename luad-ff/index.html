@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LUAD FF · SpaceRec Cellpose types</title>
-  <link rel="stylesheet" href="styles.css?v=20261202-2">
+  <title>LUAD FF · SpaceRec cell types / spot deconv</title>
+  <link rel="stylesheet" href="styles.css?v=20261202-spots-1">
 </head>
 <body>
   <header class="app-header">
-    <div><p class="eyebrow">LUAD · FRESH FROZEN · SPACEREC</p><h1>H&amp;E / Cellpose cell types</h1></div>
+    <div><p class="eyebrow">LUAD · FRESH FROZEN · SPACEREC</p><h1>H&amp;E / cell types / spot deconv</h1></div>
     <button class="button primary" id="exportButton" type="button" disabled>Export PNG</button>
   </header>
   <main>
@@ -19,6 +19,12 @@
         <select id="slideSelect" aria-label="Section" disabled><option>Loading sections…</option></select>
         <button class="button" id="nextSlide" type="button" aria-label="Next section">›</button>
         <span class="control-label" id="sectionCount"></span>
+      </div>
+      <div class="control-group overlay-group">
+        <span class="control-label">Layers</span>
+        <label class="layer-toggle"><input id="typesToggle" type="checkbox" checked> Cell types</label>
+        <label class="layer-toggle"><input id="spotsToggle" type="checkbox" checked> Spot deconv</label>
+        <span id="spotStatus" class="control-label" aria-live="polite">Loading RCTD spots…</span>
       </div>
       <div class="control-group mode-group">
         <span class="control-label">View</span>
@@ -32,8 +38,12 @@
         <input id="positionRange" type="range" min="0" max="100" value="33"><output id="positionOutput" for="positionRange">33%</output>
       </div>
       <div class="control-group range-group">
-        <label class="control-label" for="opacityRange">Cell type opacity</label>
+        <label class="control-label" id="opacityLabel" for="opacityRange">Cell type opacity</label>
         <input id="opacityRange" type="range" min="0" max="100" value="100"><output id="opacityOutput" for="opacityRange">100%</output>
+      </div>
+      <div class="control-group range-group">
+        <label class="control-label" for="spotOpacityRange">Spot pie opacity</label>
+        <input id="spotOpacityRange" type="range" min="0" max="100" value="100"><output id="spotOpacityOutput" for="spotOpacityRange">100%</output>
       </div>
       <div class="control-group zoom-group">
         <button class="button" id="zoomOut" type="button" aria-label="Zoom out">−</button>
@@ -46,20 +56,20 @@
     <section class="viewer-wrap" aria-label="H&E and cell type comparison">
       <div class="tile-stage" id="stage">
         <div id="comparisonView" class="pane">
-          <canvas id="comparisonCanvas" tabindex="0" aria-label="Pure H&E compared with pure cell type prediction on white. Scroll to zoom; drag to pan; arrow keys to pan."></canvas>
+          <canvas id="comparisonCanvas" tabindex="0" aria-label="H&E base with independently adjustable cell type and spot deconvolution layers. Scroll to zoom; drag to pan; arrow keys to pan."></canvas>
           <div class="divider" id="divider" role="slider" tabindex="0" aria-label="H&E reveal position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="33"><span class="divider-line"></span><span class="divider-handle" aria-hidden="true">‹ ›</span></div>
         </div>
         <div class="tile-side" id="sideView" hidden>
-          <figure><div class="pane"><canvas id="heCanvas" tabindex="0" aria-label="H&E; scroll to zoom and drag to pan"></canvas></div><figcaption>H&amp;E</figcaption></figure>
-          <figure><div class="pane"><canvas id="typeCanvas" tabindex="0" aria-label="Pure cell type prediction on white; synchronized zoom and pan"></canvas></div><figcaption>Cell type prediction</figcaption></figure>
+          <figure><div class="pane"><canvas id="heCanvas" tabindex="0" aria-label="H&E with the optional spot deconvolution layer; scroll to zoom and drag to pan"></canvas></div><figcaption id="heCaption">H&amp;E + spot deconv</figcaption></figure>
+          <figure><div class="pane"><canvas id="typeCanvas" tabindex="0" aria-label="Cell types and spot deconvolution layers over H&E; synchronized zoom and pan"></canvas></div><figcaption id="predictionCaption">Cell types + spot deconv</figcaption></figure>
         </div>
       </div>
     </section>
     <p class="viewer-hint">Scroll to zoom · Drag to pan · Double-click to zoom · Reset to fit the section</p>
     <section class="legend-band" id="legendBand" aria-label="Cell type color legend"></section>
-    <p class="source-note">Pure H&amp;E below a white-background cell type image, matching the original whole-image type results. Cellpose nuclei are colored by SpaceRec Stage 1 predictions. Gray: no grid prediction. No text annotations are drawn on either image.</p>
+    <p class="source-note">H&amp;E base → cell type layer → spot deconv pies. Both covering layers can be shown together, with independent visibility and opacity. The swipe controls the cell type layer; spot pies stay above both sides. Each circle uses the original Visium spot diameter and all 13 RCTD proportions. Colors match the Cellpose type layer. Gray: no grid prediction. No text annotations are drawn on the images.</p>
     <p class="source-note"><a href="https://spacerecproject.github.io/SpaceRec/owkin/">Owkin viewer</a> · <a href="https://github.com/SpaceRecProject/SpaceRec/tree/gh-pages/luad-ff">GitHub</a></p>
   </main>
-  <script src="app.js?v=20261202-2"></script>
+  <script src="app.js?v=20261202-spots-1"></script>
 </body>
 </html>

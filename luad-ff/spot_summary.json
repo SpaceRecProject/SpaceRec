@@ -1,0 +1,160 @@
+{
+  "sections": 18,
+  "spots": 45968,
+  "bytes": 13358294,
+  "slides": [
+    {
+      "sample": "LUAD_No_1",
+      "spots": 2644,
+      "radius": 86.07081762788874,
+      "rowSumMin": 0.9999999999999974,
+      "rowSumMax": 1.0000000000000016,
+      "bytes": 768477
+    },
+    {
+      "sample": "LUAD_No_14",
+      "spots": 4628,
+      "radius": 42.642879049780404,
+      "rowSumMin": 0.999999999999998,
+      "rowSumMax": 1.0000000000000013,
+      "bytes": 1349898
+    },
+    {
+      "sample": "LUAD_No_16",
+      "spots": 3639,
+      "radius": 42.64492892910586,
+      "rowSumMin": 0.9999999999999981,
+      "rowSumMax": 1.0000000000000016,
+      "bytes": 1053036
+    },
+    {
+      "sample": "LUAD_No_17",
+      "spots": 2179,
+      "radius": 42.63969907864349,
+      "rowSumMin": 0.9999999999999983,
+      "rowSumMax": 1.0000000000000016,
+      "bytes": 634091
+    },
+    {
+      "sample": "LUAD_No_2",
+      "spots": 2226,
+      "radius": 86.08588524171779,
+      "rowSumMin": 0.9999999999999983,
+      "rowSumMax": 1.0000000000000016,
+      "bytes": 658500
+    },
+    {
+      "sample": "LUAD_No_3",
+      "spots": 3801,
+      "radius": 86.05181924669027,
+      "rowSumMin": 0.9999999999999981,
+      "rowSumMax": 1.0000000000000013,
+      "bytes": 1097233
+    },
+    {
+      "sample": "LUAD_No_4",
+      "spots": 3835,
+      "radius": 86.05848788409007,
+      "rowSumMin": 0.999999999999998,
+      "rowSumMax": 1.0000000000000018,
+      "bytes": 1130066
+    },
+    {
+      "sample": "LUAD_No_5",
+      "spots": 4140,
+      "radius": 42.6360120678609,
+      "rowSumMin": 0.999999999999998,
+      "rowSumMax": 1.000000000000002,
+      "bytes": 1200539
+    },
+    {
+      "sample": "TSU-19_a-1",
+      "spots": 2222,
+      "radius": 43.15451150741363,
+      "rowSumMin": 0.9999999999999984,
+      "rowSumMax": 1.0000000000000013,
+      "bytes": 640262
+    },
+    {
+      "sample": "TSU-19_a-2",
+      "spots": 2503,
+      "radius": 43.14667987227026,
+      "rowSumMin": 0.999999999999998,
+      "rowSumMax": 1.0000000000000013,
+      "bytes": 727669
+    },
+    {
+      "sample": "TSU-19_b-1",
+      "spots": 3065,
+      "radius": 43.15953215701321,
+      "rowSumMin": 0.9999999999999982,
+      "rowSumMax": 1.0000000000000016,
+      "bytes": 886822
+    },
+    {
+      "sample": "TSU-19_b-2",
+      "spots": 3516,
+      "radius": 43.14535573116817,
+      "rowSumMin": 0.9999999999999979,
+      "rowSumMax": 1.0000000000000016,
+      "bytes": 1023869
+    },
+    {
+      "sample": "TSU-20_1",
+      "spots": 736,
+      "radius": 43.20306335480467,
+      "rowSumMin": 0.9999999999999983,
+      "rowSumMax": 1.000000000000001,
+      "bytes": 212887
+    },
+    {
+      "sample": "TSU-20_2",
+      "spots": 771,
+      "radius": 43.203208544645086,
+      "rowSumMin": 0.9999999999999986,
+      "rowSumMax": 1.0000000000000013,
+      "bytes": 222887
+    },
+    {
+      "sample": "TSU-21",
+      "spots": 3612,
+      "radius": 43.19186592259467,
+      "rowSumMin": 0.9999999999999976,
+      "rowSumMax": 1.0000000000000016,
+      "bytes": 1042662
+    },
+    {
+      "sample": "TSU-22",
+      "spots": 763,
+      "radius": 43.16013681230469,
+      "rowSumMin": 0.9999999999999983,
+      "rowSumMax": 1.0000000000000009,
+      "bytes": 222572
+    },
+    {
+      "sample": "TSU-23",
+      "spots": 619,
+      "radius": 43.20644819470898,
+      "rowSumMin": 0.9999999999999983,
+      "rowSumMax": 1.0000000000000013,
+      "bytes": 180384
+    },
+    {
+      "sample": "TSU-25",
+      "spots": 1069,
+      "radius": 43.163315875573716,
+      "rowSumMin": 0.999999999999998,
+      "rowSumMax": 1.0000000000000018,
+      "bytes": 306440
+    }
+  ],
+  "checks": [
+    "unique barcode join",
+    "in-tissue coordinates",
+    "original spot diameter",
+    "13 original palette colors",
+    "nonnegative finite source proportions",
+    "row sums equal one",
+    "RCTD QC count match"
+  ]
+}

@@ -2,9 +2,11 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const state = { slides: [], slide: null, mode: 'compare', position: 33, opacity: 1,
+    typesEnabled:true, spotsEnabled:true, spotOpacity:1, spotLayer:null, spotPromise:null,
     cx: 0, cy: 0, zoom: 1, cache: new Map(), failed: new Set(), scheduled: false };
   const canvases = [$('comparisonCanvas'), $('heCanvas'), $('typeCanvas')];
   const typeSurfaces = new WeakMap();
+  const spotRequests = new Map();
   const number = n => n.toLocaleString();
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
   const visible = () => state.mode === 'compare' ? [canvases[0]] : canvases.slice(1);
@@ -52,6 +54,53 @@
     }
     ctx.globalAlpha = 1;
   }
+  function spotPaths(data) {
+    const paths=data.cellTypes.map(()=>new Path2D()), circles=new Path2D();
+    for(const [,x,y,values] of data.spots) {
+      const total=values.reduce((a,b)=>a+b,0);
+      let angle=-Math.PI/2;
+      values.forEach((value,index)=>{
+        const end=angle+2*Math.PI*value/total;
+        if(value>0) {
+          paths[index].moveTo(x,y);
+          paths[index].arc(x,y,data.radius,angle,end);
+          paths[index].closePath();
+        }
+        angle=end;
+      });
+      circles.moveTo(x+data.radius,y);circles.arc(x,y,data.radius,0,2*Math.PI);circles.closePath();
+    }
+    return {data,paths,circles};
+  }
+  function loadSpots(slide) {
+    if(!spotRequests.has(slide.id)) {
+      spotRequests.set(slide.id,fetch(`assets/${slide.id}/spots.json?v=20261202-spots-1`).then(r=>{
+        if(!r.ok)throw new Error('Could not load spot deconvolution data.');return r.json();
+      }).catch(error=>{spotRequests.delete(slide.id);throw error;}));
+    }
+    return spotRequests.get(slide.id).then(data=>{
+      if(state.slide.id!==slide.id)return;
+      state.spotLayer=spotPaths(data);
+      $('spotStatus').textContent=`RCTD · ${number(data.spots.length)} spots`;
+      schedule();
+    }).catch(error=>{
+      if(state.slide.id===slide.id) {
+        $('spotStatus').textContent='Spot data unavailable';
+        if(state.spotsEnabled)warn(error.message);
+      }
+    });
+  }
+  function drawSpots(ctx,canvas,v) {
+    if(!state.spotLayer)return;
+    const {data,paths,circles}=state.spotLayer;
+    ctx.save();ctx.translate(v.x,v.y);ctx.scale(v.scale,v.scale);
+    ctx.beginPath();ctx.rect(0,0,state.slide.width,state.slide.height);ctx.clip();
+    ctx.globalAlpha=state.spotOpacity;
+    paths.forEach((path,i)=>{ctx.fillStyle=data.colors[i];ctx.fill(path);});
+    ctx.strokeStyle='#303840';ctx.lineWidth=.65/v.scale;ctx.stroke(circles);
+    ctx.restore();
+    canvas.dataset.spotCount=String(data.spots.length);
+  }
   function draw(canvas) {
     if (!state.slide || !canvas.clientWidth || !canvas.clientHeight) return;
     const dpr = Math.min(devicePixelRatio || 1, 2);
@@ -65,7 +114,8 @@
     if (level < 0) level = s.levels.length-1;
     // Coarse tiles remain underneath while sharper tiles arrive.
     for (const l of [...new Set([0, Math.max(0,level-1), level])]) layer(ctx, canvas, 'he', v, l);
-    if (canvas.id !== 'heCanvas' && state.opacity > 0) {
+    canvas.dataset.spotCount='0';
+    if (canvas.id !== 'heCanvas' && state.typesEnabled && state.opacity > 0) {
       ctx.save();
       if (canvas.id === 'comparisonCanvas') {
         const edge = canvas.clientWidth*state.position/100;
@@ -87,6 +137,8 @@
       ctx.globalAlpha = 1;
       ctx.restore();
     }
+    // Independent topmost layer: pies remain above both H&E and cell types.
+    if(state.spotsEnabled && state.spotOpacity>0)drawSpots(ctx,canvas,v);
     canvas.dataset.level = String(level);
   }
   function reset() {
@@ -116,11 +168,13 @@
   function select(id) {
     const slide = state.slides.find(s => s.id === id) || state.slides[0];
     state.slide = slide; state.cache.clear(); state.failed.clear(); warn('');
+    state.spotLayer=null;$('spotStatus').textContent='Loading RCTD spots…';
+    state.spotPromise=loadSpots(slide);
     $('slideSelect').value = slide.id;
     const index = state.slides.indexOf(slide);
     $('sectionCount').textContent = `${index+1} / ${state.slides.length}`;
     $('imageStatus').textContent = `${slide.id} · H&E ${slide.width} × ${slide.height} · ${number(slide.nCells)} nuclei · ${number(slide.nPredicted)} typed`;
-    document.title = `${slide.id} · SpaceRec Cellpose types`;
+    document.title = `${slide.id} · SpaceRec H&E / cell types / spot deconv`;
     const url = new URL(location.href); url.searchParams.set('slide', slide.id); history.replaceState(null, '', url);
     const group = document.createElement('div'); group.className = 'legend-group';
     const heading = document.createElement('h2'); heading.textContent = 'Cell type';
@@ -132,10 +186,20 @@
     });
     group.append(heading,list); $('legendBand').replaceChildren(group); reset();
   }
+  function updateLayerControls() {
+    $('typesToggle').checked=state.typesEnabled;$('spotsToggle').checked=state.spotsEnabled;
+    $('opacityRange').disabled=!state.typesEnabled;$('spotOpacityRange').disabled=!state.spotsEnabled;
+    $('spotStatus').hidden=!state.spotsEnabled;
+    $('positionGroup').hidden=state.mode!=='compare'||!state.typesEnabled;
+    $('divider').hidden=!state.typesEnabled;
+    $('heCaption').textContent=state.spotsEnabled?'H&E + spot deconv':'H&E';
+    $('predictionCaption').textContent=(state.typesEnabled?'Cell types':'H&E')+(state.spotsEnabled?' + spot deconv':'');
+    schedule();
+  }
   function setMode(mode) {
     state.mode = mode;
     $('comparisonView').hidden = mode !== 'compare'; $('sideView').hidden = mode !== 'side';
-    $('positionGroup').hidden = mode !== 'compare';
+    updateLayerControls();
     document.querySelectorAll('[data-mode]').forEach(b => {
       const active = b.dataset.mode === mode; b.classList.toggle('active',active); b.setAttribute('aria-pressed',String(active));
     }); schedule();
@@ -170,21 +234,30 @@
   $('divider').addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();position(e.key==='Home'?0:e.key==='End'?100:state.position+(e.key==='ArrowRight'?1:-1));}});
   $('positionRange').addEventListener('input',e=>position(e.target.value));
   $('opacityRange').addEventListener('input',e=>{state.opacity=Number(e.target.value)/100;$('opacityOutput').value=`${e.target.value}%`;schedule();});
+  $('spotOpacityRange').addEventListener('input',e=>{state.spotOpacity=Number(e.target.value)/100;$('spotOpacityOutput').value=`${e.target.value}%`;schedule();});
+  $('typesToggle').addEventListener('change',e=>{state.typesEnabled=e.target.checked;updateLayerControls();});
+  $('spotsToggle').addEventListener('change',e=>{state.spotsEnabled=e.target.checked;updateLayerControls();});
   $('slideSelect').addEventListener('change',e=>select(e.target.value));
   function adjacent(delta) {if(!state.slide)return;const i=state.slides.indexOf(state.slide);select(state.slides[(i+delta+state.slides.length)%state.slides.length].id);}
   $('previousSlide').addEventListener('click',()=>adjacent(-1)); $('nextSlide').addEventListener('click',()=>adjacent(1));
   document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
   $('zoomIn').addEventListener('click',()=>zoom(1.6)); $('zoomOut').addEventListener('click',()=>zoom(1/1.6));
-  $('resetButton').addEventListener('click',()=>{position(33);state.opacity=1;$('opacityRange').value='100';$('opacityOutput').value='100%';reset();});
+  $('resetButton').addEventListener('click',()=>{
+    position(33);state.opacity=1;state.spotOpacity=1;state.typesEnabled=true;state.spotsEnabled=true;
+    $('opacityRange').value='100';$('opacityOutput').value='100%';
+    $('spotOpacityRange').value='100';$('spotOpacityOutput').value='100%';updateLayerControls();reset();
+  });
   $('exportButton').addEventListener('click',async()=>{
     const button=$('exportButton'); button.disabled=true; button.textContent='Preparing…';
     try {
       const id=state.slide.id, mode=state.mode;
       visible().forEach(draw);
       const pending=[...state.cache.values()].filter(e=>!e.ready).map(e=>e.promise);
+      if(state.spotsEnabled)pending.push(state.spotPromise);
       await Promise.race([Promise.all(pending),new Promise((_,reject)=>setTimeout(()=>reject(new Error('Images are still loading. Please retry the export.')),20000))]);
       if(state.failed.size)throw new Error('Some tiles failed to load. Reload before exporting.');
       if(id!==state.slide.id || mode!==state.mode)throw new Error('The view changed. Please retry the export.');
+      if(state.spotsEnabled&&!state.spotLayer)throw new Error('Spot data is not ready. Please reload before exporting.');
       visible().forEach(draw);
       const output=document.createElement('canvas'), context=output.getContext('2d');
       const sources=visible(); output.width=sources.reduce((n,c)=>n+c.width,0);output.height=Math.max(...sources.map(c=>c.height));
@@ -192,7 +265,8 @@
       let x=0; for(const canvas of sources){context.drawImage(canvas,x,0);x+=canvas.width;}
       const blob=await new Promise(resolve=>output.toBlob(resolve,'image/png'));
       if(!blob)throw new Error('PNG export failed.');
-      const url=URL.createObjectURL(blob), a=document.createElement('a');a.href=url;a.download=`${id}_cellpose_${mode}.png`;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+      const layers=[state.typesEnabled?'cellpose':'',state.spotsEnabled?'spot_deconv':''].filter(Boolean).join('_')||'he';
+      const url=URL.createObjectURL(blob), a=document.createElement('a');a.href=url;a.download=`${id}_${layers}_${mode}.png`;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
     }catch(error){warn(error.message);}finally{button.disabled=false;button.textContent='Export PNG';}
   });
   new ResizeObserver(schedule).observe($('stage'));
@@ -202,6 +276,6 @@
     if(!state.slides.length)throw new Error('No completed sections available.');
     const options=state.slides.map(s=>{const o=document.createElement('option');o.value=s.id;o.textContent=s.id;return o;});
     $('slideSelect').replaceChildren(...options);$('slideSelect').disabled=false;$('exportButton').disabled=false;
-    select(new URLSearchParams(location.search).get('slide'));position(state.position);
+    select(new URLSearchParams(location.search).get('slide'));updateLayerControls();position(state.position);
   }).catch(error=>{warn(error.message);$('imageStatus').textContent='Unable to load sections.';});
 })();
