@@ -38,6 +38,7 @@ def run_gridembedding(
     *,
     dataset: str,
     sample_id: str | None = None,
+    concat_local: bool = True,
     force: bool = False,
     metadata_only: bool = False,
     max_patches: int | None = None,
@@ -50,6 +51,7 @@ def run_gridembedding(
     selected_sample_id = sample_id or {"brca": "BREAST", "crc": "COLON_P2"}[selected_dataset]
     args = {
         "sample_id": selected_sample_id,
+        "no_concat_local": not concat_local,
         "force": bool(force),
         "metadata_only": bool(metadata_only),
         "max_patches": max_patches,

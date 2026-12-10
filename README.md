@@ -213,6 +213,21 @@ $$
 h_g=[t_g;u_g]\in\mathbb{R}^{3840}.
 $$
 
+For Virchow2 ablations, `concat_local` and `concat_nbr` independently control
+same-patch tile and neighbor features. Their defaults remain `True` and `False`:
+
+| `concat_local` | `concat_nbr` | Features | Dimension |
+| --- | --- | --- | --- |
+| `True` | `False` | Grid token + same-patch tile (default) | 3840 |
+| `False` | `False` | Grid token only | 1280 |
+| `True` | `True` | Grid token + same-patch tile + neighbors | 6400 |
+| `False` | `True` | Grid token + neighbors | 3840 |
+
+Use `spacerec.ge(..., concat_local=False, concat_nbr=False)` for grid tokens
+only, or `--no-concat-local` with the embedding CLI. Feature keys and H5/JSON
+dimension metadata follow the selected features. Train each ablation with its
+own embeddings and checkpoints. The OpenPhenom cerebellum workflow is unchanged.
+
 The H&E mask removes background grids before training.
 
 ### Step 3.1: cell-type training

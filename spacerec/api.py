@@ -254,7 +254,11 @@ def ge(
     sample_id: str | None = None,
     **kwargs: Any,
 ) -> dict[str, Any]:
-    """Run dense18 Virchow2 grid embedding through the existing implementation."""
+    """Extract grid tokens with optional same-patch and neighbor tile features.
+
+    With both concatenation flags disabled, Virchow2 outputs 1280-dimensional
+    grid tokens. Same-patch and neighbor features each add 2560 dimensions.
+    """
 
     selected = _dataset(dataset)
     if selected == "cerebellum":
@@ -275,8 +279,6 @@ def ge(
         )
     if model != "virchow2":
         raise ValueError("The slim API currently supports model='virchow2' only.")
-    if not concat_local:
-        raise ValueError("The fixed dense18_virchow2 flow requires concat_local=True.")
     if int(patch_size) % 16 != 0:
         raise ValueError("patch_size must be divisible by 16 for Virchow2 16x16 tokens.")
     neighbor_feature_mode = str(kwargs.pop("neighbor_feature_mode", "mean" if concat_nbr else "none"))
@@ -322,6 +324,7 @@ def ge(
         patch_size=int(patch_size),
         grid_size=grid_size,
         stride=int(stride),
+        concat_local=bool(concat_local),
         neighbor_feature_mode=neighbor_feature_mode,
         batch_size=int(batch_size),
         num_workers=int(num_workers),

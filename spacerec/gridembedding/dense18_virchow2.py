@@ -48,19 +48,20 @@ NEIGHBOR_TILE_DIM = 2560
 STAGE_LOG_STDOUT = False
 
 
-def feature_dim_for_mode(mode: str) -> int:
-    if mode == "none":
-        return TOKEN_DIM + TILE_DIM
-    if mode in {"mean", "delta"}:
-        return TOKEN_DIM + TILE_DIM + NEIGHBOR_TILE_DIM
-    raise ValueError(f"Unknown neighbor feature mode: {mode}")
+def feature_dim_for_mode(mode: str, concat_local: bool = True) -> int:
+    if mode not in FEATURE_KEYS:
+        raise ValueError(f"Unknown neighbor feature mode: {mode}")
+    return TOKEN_DIM + (TILE_DIM if concat_local else 0) + (NEIGHBOR_TILE_DIM if mode != "none" else 0)
 
 
-def feature_key_for_mode(mode: str) -> str:
-    try:
-        return FEATURE_KEYS[str(mode)]
-    except KeyError as exc:
-        raise ValueError(f"Unknown neighbor feature mode: {mode}") from exc
+def feature_key_for_mode(mode: str, concat_local: bool = True) -> str:
+    feature_dim = feature_dim_for_mode(mode, concat_local)
+    components = ["token"]
+    if concat_local:
+        components.append("tile")
+    if mode != "none":
+        components.append("neighbor" if mode == "mean" else "neighbor_delta")
+    return f"virchow2_{'_'.join(components)}_concat{feature_dim}"
 
 
 def uses_neighbor_features(mode: str) -> bool:
@@ -73,7 +74,8 @@ def parse_args() -> argparse.Namespace:
             "Export Virchow2 token+tile dense grid embeddings. "
             "By default each dense grid receives token1280 + same-patch "
             "whole tile2560, then Hann averaging is applied to the full "
-            "3840-dimensional vector."
+            "3840-dimensional vector. Use --no-concat-local to omit the "
+            "same-patch tile features."
         )
     )
     parser.add_argument("--he-image", type=Path, default=INPUT_DIR / "he" / "he.tif")
@@ -97,6 +99,12 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--sample-id", default="COLON_P2")
     parser.add_argument("--feature-key", default=FEATURE_KEY)
+    parser.add_argument(
+        "--no-concat-local",
+        dest="concat_local",
+        action="store_false",
+        help="Omit the 2560-dimensional same-patch tile embedding; keep grid tokens and any requested neighbors.",
+    )
     parser.add_argument(
         "--neighbor-feature-mode",
         choices=["none", "mean", "delta"],
@@ -216,7 +224,7 @@ def make_summary(
     complete: bool,
     started: float,
 ) -> dict[str, object]:
-    feature_dim = feature_dim_for_mode(str(args.neighbor_feature_mode))
+    feature_dim = feature_dim_for_mode(str(args.neighbor_feature_mode), args.concat_local)
     uses_neighbor = uses_neighbor_features(str(args.neighbor_feature_mode))
     return {
         "output_h5": str(args.output_h5),
@@ -231,7 +239,8 @@ def make_summary(
         "feature_key": str(args.feature_key),
         "feature_dim": feature_dim,
         "token_feature_dim": TOKEN_DIM,
-        "tile_feature_dim": TILE_DIM,
+        "tile_feature_dim": TILE_DIM if args.concat_local else 0,
+        "concat_local": bool(args.concat_local),
         "neighbor_tile_feature_dim": NEIGHBOR_TILE_DIM if uses_neighbor else 0,
         "projection_dim_planned": int(args.planned_projection_dim),
         "patch_size_fullres": int(args.patch_size),
@@ -310,8 +319,8 @@ def main() -> None:
             raise ValueError("patch_size must be divisible by 16 when grid_size is inferred.")
         args.grid_size = int(args.patch_size) // 16
     if args.feature_key == FEATURE_KEY:
-        args.feature_key = feature_key_for_mode(str(args.neighbor_feature_mode))
-    feature_dim = feature_dim_for_mode(str(args.neighbor_feature_mode))
+        args.feature_key = feature_key_for_mode(str(args.neighbor_feature_mode), args.concat_local)
+    feature_dim = feature_dim_for_mode(str(args.neighbor_feature_mode), args.concat_local)
     progress_json = args.progress_json or args.output_h5.with_name(args.output_h5.stem + "_progress.json")
     args.progress_json = progress_json
 
@@ -519,24 +528,18 @@ def main() -> None:
                     weight = raw_weight[raw_indices]
                 token_values_patch = token_np[batch_offset, token_linear, :]
                 n_views = token_values_patch.shape[0]
-                if str(args.neighbor_feature_mode) == "none":
-                    tile_values_patch = np.broadcast_to(tile_np[batch_offset][None, :], (n_views, TILE_DIM))
-                    values = np.concatenate([token_values_patch, tile_values_patch], axis=1)
-                elif str(args.neighbor_feature_mode) == "mean":
+                feature_parts = [token_values_patch]
+                if args.concat_local:
+                    tile = tile_embeddings[patch_index] if needs_neighbor else tile_np[batch_offset]
+                    feature_parts.append(np.broadcast_to(tile[None, :], (n_views, TILE_DIM)))
+                if needs_neighbor:
                     if tile_embeddings is None or neighbor_tile_mean is None:
                         raise RuntimeError("Neighbor feature mode requires cached tile embeddings.")
-                    tile_values_patch = np.broadcast_to(tile_embeddings[patch_index][None, :], (n_views, TILE_DIM))
-                    neighbor_values_patch = np.broadcast_to(neighbor_tile_mean[patch_index][None, :], (n_views, NEIGHBOR_TILE_DIM))
-                    values = np.concatenate([token_values_patch, tile_values_patch, neighbor_values_patch], axis=1)
-                elif str(args.neighbor_feature_mode) == "delta":
-                    if tile_embeddings is None or neighbor_tile_mean is None:
-                        raise RuntimeError("Neighbor feature mode requires cached tile embeddings.")
-                    tile_values_patch = np.broadcast_to(tile_embeddings[patch_index][None, :], (n_views, TILE_DIM))
-                    delta_patch = neighbor_tile_mean[patch_index] - tile_embeddings[patch_index]
-                    delta_values_patch = np.broadcast_to(delta_patch[None, :], (n_views, NEIGHBOR_TILE_DIM))
-                    values = np.concatenate([token_values_patch, tile_values_patch, delta_values_patch], axis=1)
-                else:
-                    raise ValueError(f"Unknown neighbor feature mode: {args.neighbor_feature_mode}")
+                    neighbor = neighbor_tile_mean[patch_index]
+                    if args.neighbor_feature_mode == "delta":
+                        neighbor = neighbor - tile_embeddings[patch_index]
+                    feature_parts.append(np.broadcast_to(neighbor[None, :], (n_views, NEIGHBOR_TILE_DIM)))
+                values = np.concatenate(feature_parts, axis=1)
                 if np.unique(target).size == target.size:
                     feature_sum[target] += values * weight[:, None]
                     weight_sum[target] += weight
@@ -595,11 +598,12 @@ def main() -> None:
         handle.attrs["feature_key"] = str(args.feature_key)
         handle.attrs["feature_dim"] = feature_dim
         handle.attrs["token_feature_dim"] = TOKEN_DIM
-        handle.attrs["tile_feature_dim"] = TILE_DIM
+        handle.attrs["tile_feature_dim"] = TILE_DIM if args.concat_local else 0
+        handle.attrs["concat_local"] = bool(args.concat_local)
         handle.attrs["neighbor_tile_feature_dim"] = NEIGHBOR_TILE_DIM if needs_neighbor else 0
         handle.attrs["neighbor_feature_mode"] = str(args.neighbor_feature_mode)
         handle.attrs["embedding"] = (
-            f"official_virchow2_token_tile_concat{feature_dim}_dense{int(args.grid_size)}_"
+            f"official_virchow2_token{'_tile' if args.concat_local else ''}_concat{feature_dim}_dense{int(args.grid_size)}_"
             f"{int(args.patch_size)}to{int(args.model_input_size)}_stride{int(args.stride)}_hann"
         )
         handle.attrs["model"] = "paige-ai/Virchow2"
@@ -611,7 +615,10 @@ def main() -> None:
         handle.attrs["grid_size_fullres"] = int(args.grid_size)
         handle.attrs["stride_fullres"] = int(args.stride)
         handle.attrs["blend"] = f"raised_cosine_hann_like_center_weight_after_concat{feature_dim}"
-        handle.attrs["selection_rule"] = "Virchow2 patch token plus same-patch tile embedding inside tissue_positions bbox"
+        handle.attrs["selection_rule"] = (
+            "Virchow2 patch token plus same-patch tile embedding inside tissue_positions bbox"
+            if args.concat_local else "Virchow2 patch token inside tissue_positions bbox; same-patch tile omitted"
+        )
         handle.attrs["resize_rule"] = (
             f"crop {int(args.patch_size)}x{int(args.patch_size)} full-resolution pixels, bicubic resize to "
             f"{int(args.model_input_size)}x{int(args.model_input_size)} model input, map 16x16 tokens back to "
