@@ -38,7 +38,8 @@ The divider supports arrow keys, Home and End. The canvas supports arrow-key
 panning, +/- zoom and 0 to fit. Sections can be linked with `?slide=LUAD_No_1`.
 
 The pyramids retain original H&E dimensions, contain 1024px tiles, and load only
-the tiles needed for the current view. H&E uses JPEG quality 84; overlays use
+the tiles needed for the current view. H&E uses JPEG quality 84; new tiles receive lossless entropy optimization with
+verified identical decoded RGB pixels. Overlays use
 lossless indexed PNG with the original 14 colors and transparent background.
 No inference, segmentation, relabeling or nearest-neighbor filling is done by
 the viewer. Sections without completed Cellpose type results are excluded.
@@ -72,10 +73,15 @@ matching pyramid dimensions. Existing successful builds are resumable.
 
 ## Published cohort
 
-18 completed sections; 2,247,271 nuclei (2,199,184 with covered grid predictions)
-and 45,968 RCTD spots. `spot_summary.json` records per-section counts and radii.
+All 36 completed sections; 3,778,250 nuclei (3,708,394 with covered grid
+predictions) and 76,623 RCTD spots. `spot_summary.json` records per-section
+counts and radii. The 69,856 nuclei without covered predictions remain gray.
 
-LUAD_No_1, LUAD_No_14, LUAD_No_16, LUAD_No_17, LUAD_No_2, LUAD_No_3, LUAD_No_4, LUAD_No_5, TSU-19_a-1, TSU-19_a-2, TSU-19_b-1, TSU-19_b-2, TSU-20_1, TSU-20_2, TSU-21, TSU-22, TSU-23, TSU-25.
+LUAD_No_1, LUAD_No_14, LUAD_No_16, LUAD_No_17, LUAD_No_2, LUAD_No_3,
+LUAD_No_4, LUAD_No_5, TSU-19_a-1, TSU-19_a-2, TSU-19_b-1, TSU-19_b-2,
+TSU-20_1, TSU-20_2, TSU-21, TSU-22, TSU-23, TSU-24, TSU-25, TSU-26,
+TSU-27_1, TSU-27_2, TSU-28_1, TSU-28_2, TSU-30, TSU-31, TSU-32, TSU-33,
+TSU-34, TSU-35, TSU-36, TSU-37, TSU-38, TSU-39, TSU-40, TSU-41.
 
 Validation checks all original type counts, tile inventory, dimensions, original
 colors, pure-type palette pixels, white background outside pie circles, source

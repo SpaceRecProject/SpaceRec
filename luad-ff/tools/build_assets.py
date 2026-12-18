@@ -28,7 +28,9 @@ cv2.setNumThreads(1)
 
 
 def dump(path, data):
-    path.write_text(json.dumps(data, separators=(',', ':'), allow_nan=False) + '\n')
+    temporary = path.with_suffix(f'.{os.getpid()}.tmp')
+    temporary.write_text(json.dumps(data, separators=(',', ':'), allow_nan=False) + '\n')
+    temporary.replace(path)
 
 
 def pyramid(image, destination, kind, palette=None):
@@ -129,7 +131,7 @@ def main():
     with ProcessPoolExecutor(max_workers=2, mp_context=multiprocessing.get_context('spawn')) as executor:
         for record in executor.map(build_pair, candidates):
             records.append(record)
-            dump(SITE/'manifest.json', dict(version=1, slides=records, excluded=excluded))
+    dump(SITE/'manifest.json', dict(version=1, slides=records, excluded=excluded))
     print(f'COMPLETE: {len(records)} sections, {sum(r["nCells"] for r in records):,} nuclei', flush=True)
 
 

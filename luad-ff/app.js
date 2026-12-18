@@ -1,5 +1,6 @@
 (() => {
   'use strict';
+  const DATA_VERSION = '20261217-all36-1';
   const $ = id => document.getElementById(id);
   const state = { slides: [], slide: null, mode: 'compare', position: 33, opacity: 1,
     pair:'he-types', singleImage:'he', spotLayer:null, spotPromise:null,
@@ -77,7 +78,7 @@
   }
   function loadSpots(slide) {
     if(!spotRequests.has(slide.id)) {
-      spotRequests.set(slide.id,fetch(`assets/${slide.id}/spots.json?v=20261202-spots-1`).then(r=>{
+      spotRequests.set(slide.id,fetch(`assets/${slide.id}/spots.json?v=${DATA_VERSION}`).then(r=>{
         if(!r.ok)throw new Error('Could not load spot deconvolution data.');return r.json();
       }).catch(error=>{spotRequests.delete(slide.id);throw error;}));
     }
@@ -291,7 +292,7 @@
   });
   new ResizeObserver(schedule).observe($('stage'));
   window.addEventListener('resize',schedule);
-  fetch('manifest.json').then(response=>{if(!response.ok)throw new Error('Could not load the section list.');return response.json();}).then(manifest=>{
+  fetch(`manifest.json?v=${DATA_VERSION}`).then(response=>{if(!response.ok)throw new Error('Could not load the section list.');return response.json();}).then(manifest=>{
     state.slides=manifest.slides.sort((a,b)=>a.id.localeCompare(b.id,undefined,{numeric:true}));
     if(!state.slides.length)throw new Error('No completed sections available.');
     const options=state.slides.map(s=>{const o=document.createElement('option');o.value=s.id;o.textContent=s.id;return o;});
